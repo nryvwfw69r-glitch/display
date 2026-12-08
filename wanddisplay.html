@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Wanddisplay</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Display">
+<meta name="format-detection" content="telephone=no">
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; }
+  body {
+    font-family: -apple-system, "Helvetica Neue", Helvetica, Arial, sans-serif;
+    color: #fff;
+    background: #0b1020;
+    -webkit-user-select: none; user-select: none;
+    cursor: none;
+    -webkit-transition: background 2s ease; transition: background 2s ease;
+  }
+  /* Tagesphasen */
+  body.morning { background: linear-gradient(160deg, #2b3a67 0%, #c06c84 100%); }
+  body.day     { background: linear-gradient(160deg, #0f3057 0%, #2d7bb5 100%); }
+  body.evening { background: linear-gradient(160deg, #1b1740 0%, #b4505b 100%); }
+  body.night   { background: #000; }
+  body.night .wrap { opacity: .42; }
+
+  .wrap {
+    position: absolute; left: 0; top: 0; right: 0; bottom: 0;
+    padding: 5vh 5vw;
+    display: -webkit-flex; display: flex;
+    -webkit-flex-direction: column; flex-direction: column;
+    -webkit-justify-content: space-between; justify-content: space-between;
+    -webkit-transition: opacity 2s ease; transition: opacity 2s ease;
+  }
+
+  .top { display: -webkit-flex; display: flex; -webkit-justify-content: space-between; justify-content: space-between; -webkit-align-items: flex-start; align-items: flex-start; }
+  .clock { font-weight: 100; font-size: 22vmin; line-height: 1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+  .clock .colon { display: inline-block; position: relative; top: -.02em; -webkit-animation: blink 2s infinite; animation: blink 2s infinite; }
+  @-webkit-keyframes blink { 0%,60% {opacity:1} 80%,100% {opacity:.25} }
+  @keyframes blink { 0%,60% {opacity:1} 80%,100% {opacity:.25} }
+  .date { font-size: 4vmin; font-weight: 300; margin-top: 1.5vmin; opacity: .85; letter-spacing: .02em; }
+
+  .now { text-align: right; }
+  .now .icon { font-size: 15vmin; line-height: 1; }
+  .now .temp { font-size: 12vmin; font-weight: 200; line-height: 1; margin-top: 1vmin; }
+  .now .desc { font-size: 3.4vmin; font-weight: 300; opacity: .85; margin-top: 1vmin; }
+  .now .ort  { font-size: 2.6vmin; font-weight: 400; opacity: .55; letter-spacing: .12em; text-transform: uppercase; margin-top: 1.2vmin; }
+
+  .sun { font-size: 3vmin; font-weight: 300; opacity: .8; margin-top: 3vmin; }
+  .sun span { margin-right: 4vmin; }
+
+  .forecast { display: -webkit-flex; display: flex; }
+  .day {
+    -webkit-flex: 1; flex: 1;
+    margin-right: 1.6vmin;
+    padding: 2.4vmin 1vmin;
+    text-align: center;
+    background: rgba(255,255,255,.10);
+    border-radius: 2.4vmin;
+  }
+  .day:last-child { margin-right: 0; }
+  .day .n { font-size: 2.6vmin; font-weight: 500; letter-spacing: .1em; text-transform: uppercase; opacity: .75; }
+  .day .i { font-size: 7vmin; margin: 1vmin 0; line-height: 1.1; }
+  .day .t { font-size: 3.2vmin; font-weight: 300; }
+  .day .t b { font-weight: 500; }
+  .day .t i { font-style: normal; opacity: .55; margin-left: 1vmin; }
+  .day .r { font-size: 2.2vmin; opacity: .6; margin-top: .8vmin; }
+
+  .status { position: absolute; right: 2vmin; bottom: 1.2vmin; font-size: 1.8vmin; opacity: .35; }
+
+  /* Hochformat */
+  @media (orientation: portrait) {
+    .top { -webkit-flex-direction: column; flex-direction: column; }
+    .clock { font-size: 26vmin; }
+    .now { text-align: left; margin-top: 4vh; }
+    .now .icon { display: inline-block; font-size: 16vmin; vertical-align: middle; }
+    .now .temp { display: inline-block; vertical-align: middle; margin-left: 3vmin; font-size: 14vmin; }
+    .day .i { font-size: 8vmin; }
+  }
+</style>
+</head>
+<body class="day">
+<div class="wrap">
+  <div class="top">
+    <div>
+      <div class="clock" id="clock">--<span class="colon">:</span>--</div>
+      <div class="date" id="date">&nbsp;</div>
+      <div class="sun" id="sun"></div>
+    </div>
+    <div class="now">
+      <div class="icon" id="nIcon"></div>
+      <div class="temp" id="nTemp"></div>
+      <div class="desc" id="nDesc"></div>
+      <div class="ort" id="nOrt"></div>
+    </div>
+  </div>
+  <div class="forecast" id="forecast"></div>
+</div>
+<div class="status" id="status"></div>
+
+<script>
+(function () {
+  // ===== EINSTELLUNGEN =====
+  var ORT   = "Ried";
+  var LAT   = 48.28;
+  var LON   = 10.99;
+  var NACHT_VON = 22;   // ab dieser Stunde gedimmt/dunkel
+  var NACHT_BIS = 6;    // bis zu dieser Stunde
+  var REFRESH_MIN = 20; // Wetter alle x Minuten aktualisieren
+  // =========================
+
+  var TAGE = ["Sonntag","Montag","Dienstag","Mittwoch","Donnerstag","Freitag","Samstag"];
+  var TAGE_KURZ = ["So","Mo","Di","Mi","Do","Fr","Sa"];
+  var MONATE = ["Januar","Februar","März","April","Mai","Juni","Juli","August","September","Oktober","November","Dezember"];
+
+  var $ = function (id) { return document.getElementById(id); };
+  var weather = null;
+
+  function pad(n) { return n < 10 ? "0" + n : "" + n; }
+
+  function code(c, isDay) {
+    if (c === 0)  return [isDay ? "☀️" : "🌙", "Klar"];
+    if (c === 1)  return [isDay ? "🌤" : "🌙", "Überwiegend klar"];
+    if (c === 2)  return ["⛅️", "Teils bewölkt"];
+    if (c === 3)  return ["☁️", "Bedeckt"];
+    if (c === 45 || c === 48) return ["🌫", "Nebel"];
+    if (c >= 51 && c <= 57)   return ["🌦", "Nieselregen"];
+    if (c >= 61 && c <= 67)   return ["🌧", "Regen"];
+    if (c >= 71 && c <= 77)   return ["🌨", "Schnee"];
+    if (c >= 80 && c <= 82)   return ["🌦", "Schauer"];
+    if (c === 85 || c === 86) return ["🌨", "Schneeschauer"];
+    if (c >= 95)              return ["⛈", "Gewitter"];
+    return ["☁️", "–"];
+  }
+
+  function phase(h) {
+    if (h >= NACHT_VON || h < NACHT_BIS) return "night";
+    if (h < 10) return "morning";
+    if (h < 17) return "day";
+    return "evening";
+  }
+
+  function tick() {
+    var d = new Date();
+    var h = d.getHours();
+    $("clock").innerHTML = pad(h) + '<span class="colon">:</span>' + pad(d.getMinutes());
+    $("date").innerHTML = TAGE[d.getDay()] + ", " + d.getDate() + ". " + MONATE[d.getMonth()] + " " + d.getFullYear();
+    var p = phase(h);
+    if (document.body.className !== p) document.body.className = p;
+  }
+
+  function render() {
+    if (!weather) return;
+    var cur = weather.current, dly = weather.daily;
+    var info = code(cur.weather_code, cur.is_day === 1);
+    $("nIcon").innerHTML = info[0];
+    $("nTemp").innerHTML = Math.round(cur.temperature_2m) + "°";
+    $("nDesc").innerHTML = info[1];
+    $("nOrt").innerHTML = ORT;
+
+    if (dly.sunrise && dly.sunset) {
+      $("sun").innerHTML =
+        "<span>↑ " + dly.sunrise[0].split("T")[1] + "</span>" +
+        "<span>↓ " + dly.sunset[0].split("T")[1] + "</span>";
+    }
+
+    var html = "";
+    for (var i = 1; i < dly.time.length && i <= 5; i++) {
+      var dt = new Date(dly.time[i] + "T12:00:00");
+      var ic = code(dly.weather_code[i], true)[0];
+      var rain = dly.precipitation_probability_max[i];
+      html += '<div class="day">' +
+        '<div class="n">' + TAGE_KURZ[dt.getDay()] + '</div>' +
+        '<div class="i">' + ic + '</div>' +
+        '<div class="t"><b>' + Math.round(dly.temperature_2m_max[i]) + '°</b><i>' + Math.round(dly.temperature_2m_min[i]) + '°</i></div>' +
+        '<div class="r">' + (rain === null || rain === undefined ? "" : "💧 " + rain + " %") + '</div>' +
+        '</div>';
+    }
+    $("forecast").innerHTML = html;
+  }
+
+  function load() {
+    var url = "https://api.open-meteo.com/v1/forecast?latitude=" + LAT + "&longitude=" + LON +
+      "&current=temperature_2m,weather_code,is_day" +
+      "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset" +
+      "&timezone=Europe%2FBerlin&forecast_days=6";
+    var x = new XMLHttpRequest();
+    x.open("GET", url, true);
+    x.timeout = 15000;
+    x.onload = function () {
+      if (x.status === 200) {
+        try {
+          weather = JSON.parse(x.responseText);
+          render();
+          var n = new Date();
+          $("status").innerHTML = "Wetter: " + pad(n.getHours()) + ":" + pad(n.getMinutes());
+          return;
+        } catch (e) {}
+      }
+      $("status").innerHTML = "Wetter nicht erreichbar";
+    };
+    x.onerror = x.ontimeout = function () { $("status").innerHTML = "Wetter nicht erreichbar"; };
+    x.send();
+  }
+
+  tick();
+  setInterval(tick, 1000);
+  load();
+  setInterval(load, REFRESH_MIN * 60 * 1000);
+})();
+</script>
+</body>
+</html>
